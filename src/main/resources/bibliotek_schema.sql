@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE usuario (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email           VARCHAR NOT NULL,
-    username        VARCHAR  NOT NULL,
+    username        VARCHAR NOT NULL,
     password_hash   VARCHAR NOT NULL,
     rol             VARCHAR(20)  NOT NULL DEFAULT 'CLIENTE',
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
