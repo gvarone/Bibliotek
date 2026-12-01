@@ -28,9 +28,12 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import Engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.books.dependencies import get_openlibrary_client  # noqa: E402
+from app.books.openlibrary import OpenLibraryClient  # noqa: E402
 from app.core.db import engine as app_engine  # noqa: E402
 from app.core.db import get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.fake_openlibrary import FakeOpenLibrary  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -61,8 +64,21 @@ def db(engine: Engine) -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(db: Session) -> Iterator[TestClient]:
+def fake_openlibrary() -> FakeOpenLibrary:
+    return FakeOpenLibrary()
+
+
+@pytest.fixture
+def openlibrary(fake_openlibrary: FakeOpenLibrary) -> Iterator[OpenLibraryClient]:
+    with fake_openlibrary.client() as ol_client:
+        yield ol_client
+
+
+@pytest.fixture
+def client(db: Session, openlibrary: OpenLibraryClient) -> Iterator[TestClient]:
+    """Cliente HTTP de la app con la base de prueba y un Open Library falso (sin red)."""
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_openlibrary_client] = lambda: openlibrary
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

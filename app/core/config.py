@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = Field(default=30, gt=0)
 
     cookie_secure: bool = True
+
+    openlibrary_base_url: str = "https://openlibrary.org"
+    openlibrary_covers_url: str = "https://covers.openlibrary.org"
+    # Email o teléfono de contacto para el User-Agent (Open Library da 3 req/s en vez de 1).
+    openlibrary_contact: str = ""
+    openlibrary_timeout_seconds: float = Field(default=10, gt=0)
     cors_origins: Annotated[list[str], NoDecode] = []
 
     @field_validator("cors_origins", mode="before")

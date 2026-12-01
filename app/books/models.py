@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Index, SmallInteger, String, Text, text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, SmallInteger, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, CreatedAt, UpdatedAt, UUIDPk
@@ -50,9 +51,12 @@ class Book(Base):
     external_id: Mapped[str | None] = mapped_column(String(100), unique=True)
     isbn13: Mapped[str | None] = mapped_column(String(13), index=True)
     title: Mapped[str] = mapped_column(String(500))
-    cover_url: Mapped[str | None] = mapped_column(Text)
+    # ID de portada de Open Library; las URLs de cada tamaño se arman al responder.
+    cover_id: Mapped[int | None] = mapped_column(Integer)
     description: Mapped[str | None] = mapped_column(Text)
     publication_year: Mapped[int | None] = mapped_column(SmallInteger)
+    # Última vez que se trajeron los datos de Open Library (lo usa el job de refresco).
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
 

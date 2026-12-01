@@ -3,7 +3,8 @@
 **Tu diario de lecturas.** Registrá los libros que leés, calificalos, escribí reseñas,
 armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para libros.
 
-> 🚧 **En desarrollo.** Hoy funciona la API de registro, login y perfiles; el resto está en el
+> 🚧 **En desarrollo.** Hoy funcionan el registro, login, perfiles y la búsqueda e importación
+> de libros; el resto está en el
 > [roadmap](#️-roadmap).
 
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
@@ -22,7 +23,7 @@ armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para
 | ✅ | Registro y login con username **o** email |
 | ✅ | Sesiones con access token + refresh token rotativo |
 | ✅ | Perfiles públicos de usuario |
-| 🔜 | Búsqueda de libros (Open Library) con caché local |
+| ✅ | Búsqueda de libros en Open Library, importación bajo demanda y portadas |
 | 🔜 | Estantería: *quiero leer*, *leyendo*, *leído*, *abandonado* |
 | 🔜 | Diario de lecturas con relecturas, calificación de ½ a 5 ★ y reseñas |
 | 🔜 | Likes en reseñas, listas personalizadas, seguir usuarios y feed de actividad |
@@ -33,6 +34,16 @@ armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para
   y se guarda hasheado (SHA-256). Si un token ya usado vuelve a aparecer, se asume que fue
   robado y se revoca toda la sesión. Viaja en una cookie `httpOnly` + `SameSite=strict`
   limitada a `/api/auth`; el access token (JWT, 15 min) va en el header `Authorization`.
+- **Libros desde Open Library, importados bajo demanda.** La búsqueda consulta Open Library
+  sin escribir en la base; un libro se guarda (con sus autores) recién cuando alguien abre su
+  ficha. Las respuestas externas se validan con Pydantic, se siguen las obras fusionadas y la
+  importación usa `INSERT ... ON CONFLICT` para que dos requests simultáneos no choquen.
+  El cliente respeta el límite de requests por segundo y se identifica con `User-Agent`.
+- **Job de sincronización** (`app/jobs/refresh_books.py`): vuelve a traer los libros con
+  datos más viejos, de a uno y respetando el límite de la API, pensado para correr por cron en
+  horarios de poco tráfico.
+- **Tests sin red:** Open Library se reemplaza por un servidor falso (`httpx.MockTransport`),
+  así los tests son rápidos y deterministas.
 - **Contraseñas con Argon2id** (`pwdlib`) y comparación en tiempo constante aunque el usuario
   no exista, para no revelar qué cuentas están registradas.
 - **Integridad en la base, no solo en el código.** Unicidad sin distinguir mayúsculas con
@@ -83,7 +94,9 @@ erDiagram
         string external_id UK "Open Library"
         string isbn13
         string title "índice de texto completo"
+        int cover_id "portada de Open Library"
         smallint publication_year
+        timestamptz synced_at "última sincronización"
     }
     authors {
         uuid id PK
@@ -140,6 +153,7 @@ uv run pytest                                           # tests (usan TEST_DATAB
 uv run ruff check . && uv run ruff format --check .     # lint y formato
 uv run mypy app tests                                   # chequeo de tipos
 uv run alembic revision --autogenerate -m "mensaje"     # nueva migración
+uv run python -m app.jobs.refresh_books --limit 200     # refrescar libros desde Open Library
 ```
 
 ### Estructura
@@ -149,11 +163,12 @@ app/
 ├── core/        configuración, conexión a la base, seguridad
 ├── auth/        login, refresh tokens, dependencia del usuario actual
 ├── users/       registro y perfiles
-├── books/       libros y autores
+├── books/       libros, autores y cliente de Open Library
 ├── shelf/       estantería
 ├── diary/       diario de lecturas, reseñas y likes
 ├── lists/       listas de libros
 ├── social/      seguimiento entre usuarios
+├── jobs/        tareas programadas (refresco de libros)
 └── main.py
 alembic/         migraciones
 tests/
@@ -163,11 +178,12 @@ tests/
 
 - [x] Esquema de la base y migración inicial
 - [x] Registro, login, refresh y logout
-- [ ] Búsqueda e importación de libros desde Open Library
+- [x] Búsqueda e importación de libros desde Open Library
+- [x] Job de sincronización de libros
 - [ ] Estantería y diario de lecturas
 - [ ] Reseñas y likes
 - [ ] Listas
 - [ ] Seguir usuarios y feed de actividad
-- [ ] CI con GitHub Actions
+- [ ] CI con GitHub Actions (+ cron del job de sincronización)
 - [ ] Frontend
 - [ ] Deploy con demo pública
