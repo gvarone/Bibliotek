@@ -14,6 +14,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # Un salto de versión mayor de Postgres requiere migrar los datos del volumen
+      # (dump/restore): se hace a mano, no con un PR automático.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
