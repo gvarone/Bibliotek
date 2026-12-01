@@ -1,12 +1,28 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from fastapi.security import OAuth2PasswordRequestForm
 
-from app.auth import service
+from app.auth import limits, service
 from app.auth.dependencies import DbSession
-from app.auth.schemas import TokenResponse
+from app.auth.schemas import (
+    MessageResponse,
+    ResendVerificationRequest,
+    TokenResponse,
+    VerifyEmailRequest,
+)
+from app.core import rate_limit
 from app.core.config import get_settings
+from app.core.mail import Email, Mailer, MailerDep
 from app.users import service as users_service
 from app.users.schemas import UserCreate, UserPrivate
 
@@ -14,6 +30,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE = "refresh_token"
 REFRESH_COOKIE_PATH = "/api/auth"  # el navegador solo la manda a /api/auth/*
+
+REGISTER_MESSAGE = (
+    "Si el email es válido, te enviamos un link para confirmar la cuenta. Revisá tu casilla."
+)
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -37,32 +57,106 @@ def _token_response(response: Response, tokens: service.IssuedTokens) -> TokenRe
     )
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(data: UserCreate, db: DbSession) -> UserPrivate:
+def _too_many_attempts(error: rate_limit.RateLimitedError) -> HTTPException:
+    minutes = -(-error.retry_after_seconds // 60)  # redondeo hacia arriba
+    return HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        f"Demasiados intentos. Probá de nuevo en {minutes} minuto(s).",
+        headers={"Retry-After": str(error.retry_after_seconds)},
+    )
+
+
+def _send_later(background: BackgroundTasks, mailer: Mailer, emails: list[Email]) -> None:
+    for email in emails:
+        background.add_task(mailer.send, email)
+
+
+@router.post("/register", status_code=status.HTTP_202_ACCEPTED)
+def register(
+    data: UserCreate,
+    db: DbSession,
+    request: Request,
+    background: BackgroundTasks,
+    mailer: MailerDep,
+) -> MessageResponse:
+    """Crea la cuenta (sin activar) y manda un link de confirmación por email.
+
+    Responde lo mismo aunque el email ya esté registrado, para no revelar quién tiene cuenta.
+    """
     try:
-        user = users_service.create_user(db, data)
-    except users_service.EmailTakenError:
-        raise HTTPException(status.HTTP_409_CONFLICT, "El email ya está registrado") from None
+        rate_limit.hit(db, limits.REGISTER_PER_IP, f"ip:{limits.client_ip(request)}")
+        emails = service.register(db, data)
+    except rate_limit.RateLimitedError as exc:
+        raise _too_many_attempts(exc) from None
     except users_service.UsernameTakenError:
         raise HTTPException(status.HTTP_409_CONFLICT, "El username ya está en uso") from None
+    _send_later(background, mailer, emails)
+    return MessageResponse(detail=REGISTER_MESSAGE)
+
+
+@router.post("/verify-email")
+def verify_email(data: VerifyEmailRequest, db: DbSession) -> UserPrivate:
+    """Confirma el email con el token del link. El token es de un solo uso."""
+    try:
+        user = service.verify_email(db, data.token)
+    except service.InvalidEmailTokenError:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "El link no es válido o ya venció. Pedí uno nuevo.",
+        ) from None
     return UserPrivate.model_validate(user)
+
+
+@router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)
+def resend_verification(
+    data: ResendVerificationRequest,
+    db: DbSession,
+    request: Request,
+    background: BackgroundTasks,
+    mailer: MailerDep,
+) -> MessageResponse:
+    try:
+        rate_limit.hit(db, limits.RESEND_PER_IP, f"ip:{limits.client_ip(request)}")
+        rate_limit.hit(db, limits.RESEND_PER_EMAIL, f"email:{data.email}")
+    except rate_limit.RateLimitedError as exc:
+        raise _too_many_attempts(exc) from None
+    _send_later(background, mailer, service.resend_verification(db, data.email))
+    return MessageResponse(detail=REGISTER_MESSAGE)
 
 
 @router.post("/login")
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: DbSession,
+    request: Request,
     response: Response,
 ) -> TokenResponse:
     """Login con username **o** email en el campo `username` (formato OAuth2)."""
+    account_key = f"account:{form.username.strip().lower()}"
+    ip_key = f"ip:{limits.client_ip(request)}"
+    try:
+        rate_limit.check(db, limits.LOGIN_FAILURES_PER_ACCOUNT, account_key)
+        rate_limit.check(db, limits.LOGIN_FAILURES_PER_IP, ip_key)
+    except rate_limit.RateLimitedError as exc:
+        raise _too_many_attempts(exc) from None
+
     try:
         user = service.authenticate(db, form.username, form.password)
     except service.InvalidCredentialsError:
+        rate_limit.record(db, limits.LOGIN_FAILURES_PER_ACCOUNT, account_key)
+        rate_limit.record(db, limits.LOGIN_FAILURES_PER_IP, ip_key)
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             "Usuario o contraseña incorrectos",
             headers={"WWW-Authenticate": "Bearer"},
         ) from None
+    except service.EmailNotVerifiedError:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Tenés que confirmar tu email antes de iniciar sesión.",
+        ) from None
+
+    rate_limit.reset(db, limits.LOGIN_FAILURES_PER_ACCOUNT, account_key)
     return _token_response(response, service.login(db, user))
 
 

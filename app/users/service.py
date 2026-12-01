@@ -7,7 +7,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
 from app.users.models import User
 from app.users.schemas import UserCreate
 
@@ -39,7 +38,8 @@ def get_by_login(db: Session, identifier: str) -> User | None:
     return get_by_username(db, identifier)
 
 
-def create_user(db: Session, data: UserCreate) -> User:
+def create_user(db: Session, data: UserCreate, password_hash: str) -> User:
+    """Crea un usuario sin verificar. El hash se calcula afuera (ver auth.service.register)."""
     if get_by_email(db, data.email) is not None:
         raise EmailTakenError
     if get_by_username(db, data.username) is not None:
@@ -49,7 +49,7 @@ def create_user(db: Session, data: UserCreate) -> User:
         email=data.email,
         username=data.username,
         display_name=data.display_name,
-        password_hash=hash_password(data.password),
+        password_hash=password_hash,
     )
     db.add(user)
     try:

@@ -8,12 +8,15 @@ from app.auth.router import router as auth_router
 from app.books.openlibrary import OpenLibraryClient
 from app.books.router import router as books_router
 from app.core.config import get_settings
+from app.core.mail import SmtpMailer
+from app.core.middleware import security_headers
 from app.users.router import router as users_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Recursos compartidos que viven mientras corre la app."""
+    app.state.mailer = SmtpMailer()
     with OpenLibraryClient() as openlibrary:
         app.state.openlibrary = openlibrary
         yield
@@ -26,6 +29,7 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.middleware("http")(security_headers)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,

@@ -1,6 +1,7 @@
 """Tests del cliente y del parseo de respuestas de Open Library."""
 
 import pytest
+from pydantic import ValidationError
 
 from app.books.openlibrary import (
     OpenLibraryClient,
@@ -60,3 +61,25 @@ def test_manda_user_agent(fake_openlibrary: FakeOpenLibrary) -> None:
     with fake_openlibrary.client() as client:
         client.search("rayuela")
     assert fake_openlibrary.requests[0].headers["User-Agent"].startswith("Bibliotek/")
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"key": "/works/../../etc", "title": "X"},
+        {"key": "/works/OL1W", "title": "X", "author_key": ["OL1A", "javascript:alert(1)"]},
+    ],
+)
+def test_rechaza_claves_con_formato_invalido(data: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        SearchDoc.model_validate(data)
+
+
+def test_respuesta_con_clave_invalida_es_error_de_open_library(
+    fake_openlibrary: FakeOpenLibrary,
+) -> None:
+    fake_openlibrary.add_book("OL1W", "X", [("OL1A", "Autor")])
+    fake_openlibrary.works["OL1W"]["key"] = "/works/<script>"
+
+    with fake_openlibrary.client() as client, pytest.raises(OpenLibraryError):
+        client.get_work("OL1W")

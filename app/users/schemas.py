@@ -35,3 +35,4 @@ class UserPrivate(UserPublic):
 
     email: str
     role: Role
+    is_verified: bool

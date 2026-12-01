@@ -1,6 +1,7 @@
+from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, Index, String, Text, text
+from sqlalchemy import CheckConstraint, DateTime, Enum, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, CreatedAt, UpdatedAt, UUIDPk
@@ -31,5 +32,11 @@ class User(Base):
         default=Role.USER,
         server_default=Role.USER.value,
     )
+    # NULL = todavía no confirmó su email (no puede iniciar sesión).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
+
+    @property
+    def is_verified(self) -> bool:
+        return self.email_verified_at is not None

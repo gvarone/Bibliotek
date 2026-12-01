@@ -1,6 +1,6 @@
 """Importa todos los modelos para que queden registrados en Base.metadata (lo usa Alembic)."""
 
-from app.auth.models import RefreshToken
+from app.auth.models import EmailToken, RateLimitEvent, RefreshToken, TokenPurpose
 from app.books.models import Author, Book, BookAuthor
 from app.core.db import Base
 from app.diary.models import Like, ReadingLog
@@ -15,13 +15,16 @@ __all__ = [
     "Book",
     "BookAuthor",
     "BookList",
+    "EmailToken",
     "Follow",
     "Like",
     "ListBook",
+    "RateLimitEvent",
     "ReadingLog",
     "RefreshToken",
     "Role",
     "ShelfEntry",
     "ShelfStatus",
+    "TokenPurpose",
     "User",
 ]

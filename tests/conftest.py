@@ -32,7 +32,9 @@ from app.books.dependencies import get_openlibrary_client  # noqa: E402
 from app.books.openlibrary import OpenLibraryClient  # noqa: E402
 from app.core.db import engine as app_engine  # noqa: E402
 from app.core.db import get_db  # noqa: E402
+from app.core.mail import get_mailer  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.fake_mailer import FakeMailer  # noqa: E402
 from tests.fake_openlibrary import FakeOpenLibrary  # noqa: E402
 
 
@@ -75,10 +77,16 @@ def openlibrary(fake_openlibrary: FakeOpenLibrary) -> Iterator[OpenLibraryClient
 
 
 @pytest.fixture
-def client(db: Session, openlibrary: OpenLibraryClient) -> Iterator[TestClient]:
-    """Cliente HTTP de la app con la base de prueba y un Open Library falso (sin red)."""
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
+@pytest.fixture
+def client(db: Session, openlibrary: OpenLibraryClient, mailer: FakeMailer) -> Iterator[TestClient]:
+    """Cliente HTTP de la app con la base de prueba, Open Library falso y emails en memoria."""
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_openlibrary_client] = lambda: openlibrary
+    app.dependency_overrides[get_mailer] = lambda: mailer
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

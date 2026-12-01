@@ -4,10 +4,13 @@ services:
     container_name: bibliotek-db
     environment:
       POSTGRES_USER: bibliotek
-      POSTGRES_PASSWORD: bibliotek
+      # Se lee del .env (no hay credenciales en el repo). Falla si no está definida.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}
       POSTGRES_DB: bibliotek
     ports:
-      - "5432:5432"
+      # Solo accesible desde esta máquina. Con "5432:5432" quedaría expuesto a toda la
+      # red local, y Docker abre el puerto salteándose el firewall (ufw).
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -16,6 +19,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  mail:
+    # Servidor de correo falso para desarrollo: atrapa todos los mails que manda la app.
+    # Bandeja de entrada en http://localhost:8025
+    image: axllent/mailpit:v1.29
+    container_name: bibliotek-mail
+    ports:
+      - "127.0.0.1:1025:1025"  # SMTP
+      - "127.0.0.1:8025:8025"  # interfaz web
 
 volumes:
   pgdata:

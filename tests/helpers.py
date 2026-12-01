@@ -1,16 +1,32 @@
 from fastapi.testclient import TestClient
 
+from tests.fake_mailer import FakeMailer
+
 PASSWORD = "una-contraseña-segura"
 
 
-def register(
+def register_unverified(
     client: TestClient, username: str = "guido", email: str = "guido@example.com"
-) -> dict[str, object]:
+) -> None:
     response = client.post(
         "/api/auth/register",
         json={"email": email, "username": username, "password": PASSWORD},
     )
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
+
+
+def register(
+    client: TestClient,
+    mailer: FakeMailer,
+    username: str = "guido",
+    email: str = "guido@example.com",
+) -> dict[str, object]:
+    """Registra y confirma el email con el link recibido. Devuelve el usuario verificado."""
+    register_unverified(client, username, email)
+    response = client.post(
+        "/api/auth/verify-email", json={"token": mailer.last_token(email.strip().lower())}
+    )
+    assert response.status_code == 200, response.text
     body: dict[str, object] = response.json()
     return body
 

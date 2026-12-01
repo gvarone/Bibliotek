@@ -13,11 +13,12 @@ from types import TracebackType
 from typing import Annotated, Any, Self
 
 import httpx
-from pydantic import BaseModel, BeforeValidator, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationError
 
 from app.core.config import get_settings
 
 WORK_ID_PATTERN = r"^OL\d+W$"
+AUTHOR_ID_PATTERN = r"^OL\d+A$"
 SEARCH_FIELDS = "key,title,author_name,author_key,first_publish_year,cover_i,edition_count,isbn"
 
 
@@ -37,6 +38,12 @@ def _strip_prefix(prefix: str) -> Any:
     return BeforeValidator(lambda v: v.removeprefix(prefix) if isinstance(v, str) else v)
 
 
+# Claves validadas: aunque vengan de Open Library, son datos externos que terminan en la
+# base y en URLs, así que se exige el formato exacto (una clave rara se rechaza entera).
+WorkKey = Annotated[str, _strip_prefix("/works/"), StringConstraints(pattern=WORK_ID_PATTERN)]
+AuthorKey = Annotated[str, StringConstraints(pattern=AUTHOR_ID_PATTERN)]
+
+
 def _text_value(value: object) -> object:
     """La descripción llega como texto o como {"type": "/type/text", "value": "..."}."""
     if isinstance(value, dict):
@@ -45,10 +52,10 @@ def _text_value(value: object) -> object:
 
 
 class SearchDoc(BaseModel):
-    key: Annotated[str, _strip_prefix("/works/")]
+    key: WorkKey
     title: str
     author_name: list[str] = []
-    author_key: list[str] = []
+    author_key: list[AuthorKey] = []
     first_publish_year: int | None = None
     cover_i: int | None = None
     edition_count: int = 0
@@ -65,7 +72,7 @@ class SearchResponse(BaseModel):
 
 
 class Work(BaseModel):
-    key: Annotated[str, _strip_prefix("/works/")]
+    key: WorkKey
     title: str
     description: Annotated[str | None, BeforeValidator(_text_value)] = None
     covers: list[int] = Field(default_factory=list)

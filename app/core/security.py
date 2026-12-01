@@ -62,10 +62,16 @@ def decode_access_token(token: str) -> UUID:
 
 
 def generate_refresh_token() -> str:
-    """Token aleatorio opaco (no es un JWT): su validez se consulta en la base."""
+    """Token aleatorio opaco (no es un JWT): su validez se consulta en la base.
+
+    Se usa para refresh tokens y para los tokens de los emails.
+    """
     return secrets.token_urlsafe(48)
 
 
-def hash_refresh_token(token: str) -> str:
-    # SHA-256 alcanza: el token ya tiene 384 bits de entropía, no hace falta Argon2.
+def hash_token(token: str) -> str:
+    """Hash con el que se guardan los tokens opacos (nunca se guarda el token en sí).
+
+    SHA-256 alcanza: el token ya tiene 384 bits de entropía, no hace falta Argon2.
+    """
     return hashlib.sha256(token.encode()).hexdigest()
