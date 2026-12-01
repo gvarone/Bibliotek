@@ -1,11 +1,38 @@
 # Hooks de git (`uv run pre-commit install` para activarlos).
-# Usan las versiones de ruff/mypy/pytest fijadas en uv.lock, igual que el resto del proyecto.
+# Los hooks locales usan las versiones de ruff/mypy/pytest fijadas en uv.lock.
 default_install_hook_types: [pre-commit, pre-push]
 
 repos:
+  # ---- Chequeos genéricos de archivos ----
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml # docker-compose.yml, dependabot.yml, este archivo
+      - id: check-toml # pyproject.toml
+      - id: check-merge-conflict
+      - id: detect-private-key
+
   - repo: local
     hooks:
       # ---- En cada commit (rápidos) ----
+      - id: no-env
+        name: no commitear archivos .env
+        entry: "El .env tiene secretos y no se versiona (solo .env.example)"
+        language: fail
+        files: '(^|/)\.env(\..+)?$'
+        exclude: '(^|/)\.env\.example$'
+      - id: uv-lock
+        name: uv.lock al día con pyproject.toml
+        entry: uv lock --check
+        language: system
+        files: '^(pyproject\.toml|uv\.lock)$'
+        pass_filenames: false
+      - id: env-example
+        name: .env.example sincronizado con Settings y docker-compose
+        entry: uv run pytest -q -p no:cacheprovider tests/test_env_example.py
+        language: system
+        files: '^(\.env\.example|docker-compose\.yml|app/core/config\.py|tests/test_env_example\.py)$'
+        pass_filenames: false
       - id: ruff-check
         name: ruff check
         entry: uv run ruff check --fix
