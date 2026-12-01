@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.auth.models import EmailToken
@@ -288,3 +288,145 @@ def test_logout_invalida_el_refresh_token(client: TestClient, mailer: FakeMailer
 
     use_refresh_cookie(client, refresh_token)
     assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+# ---- Recuperar contraseña ------------------------------------------------------------------
+
+NEW_PASSWORD = "otra-contraseña-nueva"
+
+
+def _forgot(client: TestClient, email: str = "guido@example.com") -> int:
+    response = client.post("/api/v1/auth/forgot-password", json={"email": email})
+    return response.status_code
+
+
+def _reset(client: TestClient, token: str, password: str = NEW_PASSWORD) -> int:
+    response = client.post(
+        "/api/v1/auth/reset-password", json={"token": token, "password": password}
+    )
+    return response.status_code
+
+
+def test_olvide_mi_contraseña_no_revela_si_el_email_existe(
+    client: TestClient, mailer: FakeMailer
+) -> None:
+    register(client, mailer)
+    existente = client.post("/api/v1/auth/forgot-password", json={"email": "GUIDO@example.com"})
+    inexistente = client.post("/api/v1/auth/forgot-password", json={"email": "nadie@example.com"})
+
+    assert existente.status_code == inexistente.status_code == 202
+    assert existente.json() == inexistente.json()
+    assert mailer.to("nadie@example.com") == []
+    assert "reset-password?token=" in mailer.to("guido@example.com")[-1].body
+
+
+def test_resetear_cambia_la_contraseña(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    _forgot(client)
+
+    assert _reset(client, mailer.last_token("guido@example.com")) == 200
+
+    login(client, password=NEW_PASSWORD)
+    viejo = client.post("/api/v1/auth/login", data={"username": "guido", "password": PASSWORD})
+    assert viejo.status_code == 401
+    assert mailer.to("guido@example.com")[-1].subject == "Tu contraseña de Bibliotek cambió"
+
+
+def test_resetear_cierra_todas_las_sesiones(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    login(client)
+    sesion_abierta = client.cookies["refresh_token"]
+    _forgot(client)
+
+    _reset(client, mailer.last_token("guido@example.com"))
+
+    use_refresh_cookie(client, sesion_abierta)
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_token_de_reset_es_de_un_solo_uso(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    _forgot(client)
+    token = mailer.last_token("guido@example.com")
+
+    assert _reset(client, token) == 200
+    assert _reset(client, token, password="un-tercer-intento") == 400
+
+
+def test_token_de_reset_vencido(client: TestClient, mailer: FakeMailer, db: Session) -> None:
+    register(client, mailer)
+    _forgot(client)
+    db.execute(update(EmailToken).values(expires_at=datetime.now(UTC) - timedelta(minutes=1)))
+
+    assert _reset(client, mailer.last_token("guido@example.com")) == 400
+
+
+def test_token_de_reset_vence_antes_que_el_de_verificacion(
+    client: TestClient, mailer: FakeMailer, db: Session
+) -> None:
+    register(client, mailer)
+    _forgot(client)
+
+    token = db.scalars(select(EmailToken).where(EmailToken.used_at.is_(None))).one()
+    assert token.expires_at - token.created_at <= timedelta(hours=1, seconds=5)
+
+
+def test_pedir_otro_reset_invalida_el_anterior(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    _forgot(client)
+    viejo = mailer.last_token("guido@example.com")
+    _forgot(client)
+    nuevo = mailer.last_token("guido@example.com")
+
+    assert _reset(client, viejo) == 400
+    assert _reset(client, nuevo) == 200
+
+
+def test_tokens_de_verificacion_y_de_reset_no_se_intercambian(
+    client: TestClient, mailer: FakeMailer
+) -> None:
+    register_unverified(client)
+    verificacion = mailer.last_token("guido@example.com")
+    assert _reset(client, verificacion) == 400
+
+    _forgot(client)
+    reset = mailer.last_token("guido@example.com")
+    response = client.post("/api/v1/auth/verify-email", json={"token": reset})
+    assert response.status_code == 400
+
+
+def test_resetear_verifica_la_cuenta(client: TestClient, mailer: FakeMailer) -> None:
+    """El link llegó a su casilla: eso prueba que el email es suyo."""
+    register_unverified(client)
+    _forgot(client)
+
+    _reset(client, mailer.last_token("guido@example.com"))
+
+    login(client, password=NEW_PASSWORD)
+
+
+def test_resetear_desbloquea_el_login(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    bad = {"username": "guido@example.com", "password": "incorrecta"}
+    for _ in range(5):
+        client.post("/api/v1/auth/login", data=bad)
+    _forgot(client)
+
+    _reset(client, mailer.last_token("guido@example.com"))
+
+    login(client, identifier="guido@example.com", password=NEW_PASSWORD)
+
+
+def test_limita_pedidos_de_reset_por_email(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    for _ in range(3):
+        assert _forgot(client) == 202
+
+    assert _forgot(client) == 429
+
+
+def test_reset_valida_la_contraseña_nueva(client: TestClient, mailer: FakeMailer) -> None:
+    register(client, mailer)
+    _forgot(client)
+
+    assert _reset(client, mailer.last_token("guido@example.com"), password="corta") == 422

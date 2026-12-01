@@ -21,6 +21,7 @@ armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para
 |---|---|
 | ✅ | Registro con confirmación por email y login con username **o** email |
 | ✅ | Sesiones con access token + refresh token rotativo |
+| ✅ | Recuperar la contraseña por email (cierra todas las sesiones abiertas) |
 | ✅ | Límite de intentos en login y registro |
 | ✅ | Perfiles públicos de usuario |
 | ✅ | Búsqueda de libros en Open Library, importación bajo demanda y portadas |
@@ -213,7 +214,7 @@ tests/
 - [x] Esquema de la base y migración inicial
 - [x] Registro, login, refresh y logout
 - [x] Verificación de email, límite de intentos y endurecimiento de seguridad
-- [ ] Recuperar contraseña ("olvidé mi contraseña")
+- [x] Recuperar contraseña ("olvidé mi contraseña")
 - [x] Búsqueda e importación de libros desde Open Library
 - [x] Job de sincronización de libros
 - [ ] Estantería y diario de lecturas

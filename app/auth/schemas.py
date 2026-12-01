@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.users.schemas import NormalizedEmail
+from app.users.schemas import NormalizedEmail, Password
 
 
 class TokenResponse(BaseModel):
@@ -21,3 +21,12 @@ class VerifyEmailRequest(BaseModel):
 
 class ResendVerificationRequest(BaseModel):
     email: NormalizedEmail
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: NormalizedEmail
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    password: Password

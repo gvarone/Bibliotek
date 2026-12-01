@@ -17,7 +17,7 @@ class FakeMailer:
         return [email for email in self.sent if email.to == address]
 
     def last_token(self, address: str) -> str:
-        """Token del último link de verificación enviado a `address`."""
+        """Token del último link (verificación o reset de contraseña) enviado a `address`."""
         match = re.search(r"token=([\w-]+)", self.to(address)[-1].body)
         assert match, "el email no tiene link con token"
         return match.group(1)

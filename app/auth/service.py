@@ -1,4 +1,5 @@
-"""Registro, verificación de email, login, rotación de refresh tokens y logout.
+"""Registro, verificación de email, recuperación de contraseña, login, rotación de refresh
+tokens y logout.
 
 Los servicios no mandan emails: devuelven los `Email` a enviar y el router los despacha en
 segundo plano. Así la lógica se testea sin SMTP y la respuesta no espera al envío.
@@ -11,8 +12,9 @@ from uuid import UUID, uuid7
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.auth import emails
+from app.auth import emails, limits
 from app.auth.models import EmailToken, RefreshToken, TokenPurpose
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.mail import Email
 from app.core.security import (
@@ -93,12 +95,60 @@ def resend_verification(db: Session, email: str) -> list[Email]:
 
 
 def verify_email(db: Session, raw_token: str) -> User:
+    user = _consume_email_token(db, raw_token, TokenPurpose.VERIFY_EMAIL)
+    db.commit()
+    return user
+
+
+# ---- Recuperación de contraseña --------------------------------------------------------
+
+
+def request_password_reset(db: Session, email: str) -> list[Email]:
+    """Manda el link para elegir una contraseña nueva. Nunca revela si el email existe."""
+    user = users_service.get_by_email(db, email)
+    if user is None:
+        return []
+    token = _issue_email_token(db, user, TokenPurpose.RESET_PASSWORD)
+    return [emails.password_reset_email(user, token)]
+
+
+def reset_password(db: Session, raw_token: str, new_password: str) -> list[Email]:
+    """Cambia la contraseña con el token del link y cierra todas las sesiones del usuario.
+
+    Raises:
+        InvalidEmailTokenError: el token no existe, ya se usó, venció o es de otro propósito.
+    """
+    password_hash = hash_password(new_password)  # antes del lock: es lo más lento
+    user = _consume_email_token(db, raw_token, TokenPurpose.RESET_PASSWORD)
+    user.password_hash = password_hash
+    # Si alguien tenía la sesión (o la contraseña), deja de servirle.
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    db.commit()
+    # El dueño ya demostró quién es: se le devuelven los intentos de login.
+    for identifier in (user.username, user.email):
+        rate_limit.reset(db, limits.LOGIN_FAILURES_PER_ACCOUNT, limits.account_key(identifier))
+    return [emails.password_changed_email(user)]
+
+
+# ---- Tokens de email -------------------------------------------------------------------
+
+
+def _consume_email_token(db: Session, raw_token: str, purpose: TokenPurpose) -> User:
+    """Marca como usado un token válido y devuelve su usuario (sin hacer commit).
+
+    Abrir un link mandado al email prueba que la casilla es del usuario, así que también
+    deja la cuenta verificada si todavía no lo estaba.
+
+    Raises:
+        InvalidEmailTokenError: el token no existe, ya se usó, venció o es de otro propósito.
+    """
     token = db.scalar(
         select(EmailToken)
-        .where(
-            EmailToken.token_hash == hash_token(raw_token),
-            EmailToken.purpose == TokenPurpose.VERIFY_EMAIL,
-        )
+        .where(EmailToken.token_hash == hash_token(raw_token), EmailToken.purpose == purpose)
         .with_for_update()
     )
     now = datetime.now(UTC)
@@ -108,8 +158,14 @@ def verify_email(db: Session, raw_token: str) -> User:
     token.used_at = now
     if user.email_verified_at is None:
         user.email_verified_at = now
-    db.commit()
     return user
+
+
+def _token_ttl(purpose: TokenPurpose) -> timedelta:
+    settings = get_settings()
+    if purpose is TokenPurpose.RESET_PASSWORD:
+        return timedelta(minutes=settings.password_reset_ttl_minutes)
+    return timedelta(hours=settings.email_token_ttl_hours)
 
 
 def _issue_email_token(
@@ -132,7 +188,7 @@ def _issue_email_token(
             user_id=user.id,
             purpose=purpose,
             token_hash=hash_token(raw),
-            expires_at=now + timedelta(hours=get_settings().email_token_ttl_hours),
+            expires_at=now + _token_ttl(purpose),
         )
     )
     db.commit()

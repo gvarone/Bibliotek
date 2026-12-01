@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # URL del frontend: los links de los emails apuntan ahí (p. ej. /verify-email?token=...).
     frontend_url: str = "http://localhost:5173"
     email_token_ttl_hours: int = Field(default=24, gt=0)
+    # El link de "olvidé mi contraseña" da acceso a la cuenta: vence mucho antes.
+    password_reset_ttl_minutes: int = Field(default=60, gt=0)
 
     # Envío de emails por SMTP. Los valores por defecto apuntan a Mailpit (docker-compose).
     smtp_host: str = "localhost"

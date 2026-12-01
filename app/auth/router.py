@@ -15,8 +15,10 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.auth import limits, service
 from app.auth.dependencies import DbSession
 from app.auth.schemas import (
+    ForgotPasswordRequest,
     MessageResponse,
     ResendVerificationRequest,
+    ResetPasswordRequest,
     TokenResponse,
     VerifyEmailRequest,
 )
@@ -34,6 +36,11 @@ REFRESH_COOKIE_PATH = AUTH_PREFIX  # el navegador solo la manda a /api/v1/auth/*
 REGISTER_MESSAGE = (
     "Si el email es válido, te enviamos un link para confirmar la cuenta. Revisá tu casilla."
 )
+RESET_LINK_SENT_MESSAGE = (
+    "Si hay una cuenta con ese email, te enviamos un link para elegir una contraseña nueva. "
+    "Revisá tu casilla."
+)
+INVALID_LINK = "El link no es válido o ya venció. Pedí uno nuevo."
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -100,10 +107,7 @@ def verify_email(data: VerifyEmailRequest, db: DbSession) -> UserPrivate:
     try:
         user = service.verify_email(db, data.token)
     except service.InvalidEmailTokenError:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "El link no es válido o ya venció. Pedí uno nuevo.",
-        ) from None
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, INVALID_LINK) from None
     return UserPrivate.model_validate(user)
 
 
@@ -124,6 +128,45 @@ def resend_verification(
     return MessageResponse(detail=REGISTER_MESSAGE)
 
 
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+def forgot_password(
+    data: ForgotPasswordRequest,
+    db: DbSession,
+    request: Request,
+    background: BackgroundTasks,
+    mailer: MailerDep,
+) -> MessageResponse:
+    """Manda un link para elegir una contraseña nueva.
+
+    Responde lo mismo aunque el email no tenga cuenta, para no revelar quién está registrado.
+    """
+    try:
+        rate_limit.hit(db, limits.FORGOT_PASSWORD_PER_IP, f"ip:{limits.client_ip(request)}")
+        rate_limit.hit(db, limits.FORGOT_PASSWORD_PER_EMAIL, f"email:{data.email}")
+    except rate_limit.RateLimitedError as exc:
+        raise _too_many_attempts(exc) from None
+    _send_later(background, mailer, service.request_password_reset(db, data.email))
+    return MessageResponse(detail=RESET_LINK_SENT_MESSAGE)
+
+
+@router.post("/reset-password")
+def reset_password(
+    data: ResetPasswordRequest,
+    db: DbSession,
+    background: BackgroundTasks,
+    mailer: MailerDep,
+) -> MessageResponse:
+    """Cambia la contraseña con el token del link y cierra todas las sesiones abiertas."""
+    try:
+        emails = service.reset_password(db, data.token, data.password)
+    except service.InvalidEmailTokenError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, INVALID_LINK) from None
+    _send_later(background, mailer, emails)
+    return MessageResponse(
+        detail="Listo, tu contraseña cambió. Iniciá sesión con la contraseña nueva."
+    )
+
+
 @router.post("/login")
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
@@ -132,7 +175,7 @@ def login(
     response: Response,
 ) -> TokenResponse:
     """Login con username **o** email en el campo `username` (formato OAuth2)."""
-    account_key = f"account:{form.username.strip().lower()}"
+    account_key = limits.account_key(form.username)
     ip_key = f"ip:{limits.client_ip(request)}"
     try:
         rate_limit.check(db, limits.LOGIN_FAILURES_PER_ACCOUNT, account_key)

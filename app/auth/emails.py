@@ -27,6 +27,39 @@ def verification_email(user: User, token: str) -> Email:
     )
 
 
+def password_reset_email(user: User, token: str) -> Email:
+    settings = get_settings()
+    link = f"{settings.frontend_url}/reset-password?{urlencode({'token': token})}"
+    return Email(
+        to=user.email,
+        subject="Restablecé tu contraseña de Bibliotek",
+        body=(
+            f"{_greeting(user)}\n\n"
+            "Pediste restablecer la contraseña de tu cuenta de Bibliotek "
+            f"(usuario «{user.username}»). Para elegir una nueva, abrí este link:\n\n"
+            f"{link}\n\n"
+            f"El link vence en {settings.password_reset_ttl_minutes} minutos y sirve una sola "
+            "vez.\n"
+            "Si no lo pediste vos, ignorá este mensaje: tu contraseña sigue igual.\n"
+        ),
+    )
+
+
+def password_changed_email(user: User) -> Email:
+    """Aviso de seguridad: si el cambio no lo hizo el dueño, al menos se entera."""
+    return Email(
+        to=user.email,
+        subject="Tu contraseña de Bibliotek cambió",
+        body=(
+            f"{_greeting(user)}\n\n"
+            "La contraseña de tu cuenta de Bibliotek se acaba de cambiar y se cerraron todas "
+            "las sesiones abiertas.\n\n"
+            "Si fuiste vos, no hace falta que hagas nada. Si no fuiste vos, pedí un link nuevo "
+            "con «Olvidé mi contraseña» para recuperar el acceso.\n"
+        ),
+    )
+
+
 def account_exists_email(user: User) -> Email:
     """Se manda cuando alguien intenta registrarse con un email que ya tiene cuenta.
 

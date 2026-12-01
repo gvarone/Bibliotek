@@ -16,6 +16,13 @@ LOGIN_FAILURES_PER_IP = Limit("login_failed_ip", 20, timedelta(minutes=15))
 REGISTER_PER_IP = Limit("register_ip", 10, timedelta(hours=1))
 RESEND_PER_IP = Limit("resend_verification_ip", 5, timedelta(hours=1))
 RESEND_PER_EMAIL = Limit("resend_verification_email", 3, timedelta(hours=1))
+FORGOT_PASSWORD_PER_IP = Limit("forgot_password_ip", 5, timedelta(hours=1))
+FORGOT_PASSWORD_PER_EMAIL = Limit("forgot_password_email", 3, timedelta(hours=1))
+
+
+def account_key(identifier: str) -> str:
+    """Clave del contador de logins fallidos de una cuenta (username o email, sin mayúsculas)."""
+    return f"account:{identifier.strip().lower()}"
 
 
 def client_ip(request: Request) -> str:
