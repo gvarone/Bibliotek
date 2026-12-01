@@ -9,6 +9,7 @@ Bibliotek es una API de diario de lecturas estilo Letterboxd (FastAPI + SQLAlche
 ```bash
 docker compose up -d                 # Postgres (crea `bibliotek` y `bibliotek_test` la primera vez) + Mailpit (bandeja en http://localhost:8025)
 uv sync                              # instala dependencias
+uv run pre-commit install            # hooks de git: ruff, mypy y chequeos de config al commitear; pytest al pushear
 uv run alembic upgrade head          # aplica las migraciones a DATABASE_URL
 uv run fastapi dev app/main.py       # servidor de desarrollo, docs en http://localhost:8000/docs
 
@@ -22,7 +23,7 @@ uv run python -m app.jobs.cleanup                # borra intentos, tokens de ema
 uv run pip-audit --skip-editable                 # dependencias con vulnerabilidades conocidas
 ```
 
-El `.env` (copiado de `.env.example`) debe definir `POSTGRES_PASSWORD` (la lee docker-compose), `DATABASE_URL` y `TEST_DATABASE_URL` con esa contraseña (distintas entre sí) y `JWT_SECRET_KEY` (≥32 caracteres). Los valores SMTP por defecto apuntan a Mailpit. `OPENLIBRARY_CONTACT` es opcional (email/teléfono para el User-Agent; con él Open Library permite 3 req/s en vez de 1). El `.env` no se versiona: nunca escribas datos personales en `.env.example` ni en el código.
+El `.env` (copiado de `.env.example`) debe definir `POSTGRES_PASSWORD` (la lee docker-compose), `DATABASE_URL` y `TEST_DATABASE_URL` con esa contraseña (distintas entre sí) y `JWT_SECRET_KEY` (≥32 caracteres). Los valores SMTP por defecto apuntan a Mailpit. `OPENLIBRARY_CONTACT` es opcional (email/teléfono para el User-Agent; con él Open Library permite 3 req/s en vez de 1). El `.env` no se versiona: nunca escribas datos personales en `.env.example` ni en el código. `tests/test_env_example.py` exige que `.env.example` documente solo settings de `Settings` o variables de `docker-compose.yml`, y que incluya los obligatorios: si agregás o renombrás un setting, actualizá `.env.example`.
 
 ## Arquitectura
 

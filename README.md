@@ -164,6 +164,7 @@ git clone https://github.com/gvarone/Bibliotek.git && cd Bibliotek
 cp .env.example .env              # completá POSTGRES_PASSWORD, DATABASE_URL y JWT_SECRET_KEY
 docker compose up -d              # Postgres 18 (base principal + tests) y Mailpit
 uv sync                           # crea el entorno e instala dependencias
+uv run pre-commit install         # activa los hooks de git (lint y tipos al commitear, tests al pushear)
 uv run alembic upgrade head       # aplica las migraciones
 uv run fastapi dev app/main.py    # http://localhost:8000/docs
 ```
@@ -185,6 +186,8 @@ uv run alembic revision --autogenerate -m "mensaje"     # nueva migración
 uv run python -m app.jobs.refresh_books --limit 200     # refrescar libros desde Open Library
 uv run python -m app.jobs.cleanup                       # borrar tokens e intentos vencidos
 uv run pip-audit --skip-editable                        # buscar dependencias vulnerables
+uv run pre-commit run --all-files                       # correr los hooks de git a mano
+uv run pre-commit autoupdate                            # actualizar los hooks externos
 ```
 
 ### Estructura
