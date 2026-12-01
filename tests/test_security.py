@@ -61,7 +61,7 @@ def test_desarrollo_permite_configuracion_local() -> None:
 
 
 def test_headers_de_seguridad_en_la_api(client: TestClient) -> None:
-    headers = client.get("/api/health").headers
+    headers = client.get("/api/v1/health").headers
 
     assert headers["X-Content-Type-Options"] == "nosniff"
     assert headers["X-Frame-Options"] == "DENY"
@@ -77,5 +77,5 @@ def test_docs_no_lleva_la_csp_estricta(client: TestClient) -> None:
 
 
 def test_respuestas_de_auth_no_se_cachean(client: TestClient) -> None:
-    response = client.post("/api/auth/refresh")
+    response = client.post("/api/v1/auth/refresh")
     assert response.headers["Cache-Control"] == "no-store"

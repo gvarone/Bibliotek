@@ -19,7 +19,7 @@ def test_limpieza_borra_solo_lo_vencido(
 ) -> None:
     register(client, mailer)
     login(client)
-    client.post("/api/auth/login", data={"username": "nadie", "password": "x"})
+    client.post("/api/v1/auth/login", data={"username": "nadie", "password": "x"})
     long_ago = datetime.now(UTC) - timedelta(days=60)
     db.execute(update(RateLimitEvent).values(created_at=long_ago))
     db.execute(update(EmailToken).values(expires_at=long_ago))

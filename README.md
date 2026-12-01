@@ -58,7 +58,7 @@ armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para
 - **Refresh tokens con rotación y detección de robo.** Cada refresh token se usa una sola vez
   y se guarda hasheado (SHA-256). Si un token ya usado vuelve a aparecer, se asume que fue
   robado y se revoca toda la sesión. Viaja en una cookie `httpOnly` + `SameSite=strict`
-  limitada a `/api/auth`; el access token (JWT, 15 min) va en el header `Authorization`.
+  limitada a `/api/v1/auth`; el access token (JWT, 15 min) va en el header `Authorization`.
 - **Libros desde Open Library, importados bajo demanda.** La búsqueda consulta Open Library
   sin escribir en la base; un libro se guarda (con sus autores) recién cuando alguien abre su
   ficha. Las respuestas externas se validan con Pydantic, se siguen las obras fusionadas y la
@@ -170,9 +170,9 @@ uv run fastapi dev app/main.py    # http://localhost:8000/docs
 
 En **`/docs`** está la documentación interactiva:
 
-1. Registrate con `POST /api/auth/register`.
+1. Registrate con `POST /api/v1/auth/register`.
 2. Abrí **http://localhost:8025** (Mailpit, atrapa los mails de desarrollo), copiá el token
-   del link y confirmalo con `POST /api/auth/verify-email`.
+   del link y confirmalo con `POST /api/v1/auth/verify-email`.
 3. Tocá **Authorize** e iniciá sesión para probar los endpoints protegidos.
 
 ### Comandos útiles

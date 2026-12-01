@@ -35,7 +35,7 @@ def test_busqueda_no_guarda_nada(
 ) -> None:
     _add_rayuela(fake_openlibrary)
 
-    response = client.get("/api/books/search", params={"q": "rayuela"})
+    response = client.get("/api/v1/books/search", params={"q": "rayuela"})
 
     assert response.status_code == 200
     body = response.json()
@@ -52,9 +52,9 @@ def test_busqueda_marca_los_libros_ya_importados(
     client: TestClient, fake_openlibrary: FakeOpenLibrary
 ) -> None:
     _add_rayuela(fake_openlibrary)
-    book_id = client.get(f"/api/books/ol/{RAYUELA}").json()["id"]
+    book_id = client.get(f"/api/v1/books/ol/{RAYUELA}").json()["id"]
 
-    item = client.get("/api/books/search", params={"q": "rayuela"}).json()["items"][0]
+    item = client.get("/api/v1/books/search", params={"q": "rayuela"}).json()["items"][0]
 
     assert item["book_id"] == book_id
 
@@ -63,12 +63,12 @@ def test_busqueda_con_open_library_caido(
     client: TestClient, fake_openlibrary: FakeOpenLibrary
 ) -> None:
     fake_openlibrary.fail_with = 503
-    assert client.get("/api/books/search", params={"q": "rayuela"}).status_code == 503
+    assert client.get("/api/v1/books/search", params={"q": "rayuela"}).status_code == 503
 
 
 def test_busqueda_valida_parametros(client: TestClient) -> None:
-    assert client.get("/api/books/search", params={"q": "a"}).status_code == 422
-    assert client.get("/api/books/search", params={"q": "ab", "limit": 51}).status_code == 422
+    assert client.get("/api/v1/books/search", params={"q": "a"}).status_code == 422
+    assert client.get("/api/v1/books/search", params={"q": "ab", "limit": 51}).status_code == 422
 
 
 # ---- Importación ---------------------------------------------------------------------------
@@ -81,7 +81,7 @@ def test_importa_el_libro_con_sus_autores_en_orden(
         "OL1W", "Buenos presagios", [("OL1A", "Terry Pratchett"), ("OL2A", "Neil Gaiman")]
     )
 
-    response = client.get("/api/books/ol/OL1W")
+    response = client.get("/api/v1/books/ol/OL1W")
 
     assert response.status_code == 200
     book = response.json()
@@ -95,10 +95,10 @@ def test_la_segunda_vez_no_consulta_open_library(
     client: TestClient, db: Session, fake_openlibrary: FakeOpenLibrary
 ) -> None:
     _add_rayuela(fake_openlibrary)
-    first = client.get(f"/api/books/ol/{RAYUELA}").json()
+    first = client.get(f"/api/v1/books/ol/{RAYUELA}").json()
     requests_after_import = len(fake_openlibrary.requests)
 
-    second = client.get(f"/api/books/ol/{RAYUELA}").json()
+    second = client.get(f"/api/v1/books/ol/{RAYUELA}").json()
 
     assert second["id"] == first["id"]
     assert len(fake_openlibrary.requests) == requests_after_import
@@ -111,8 +111,8 @@ def test_autor_compartido_no_se_duplica(
     _add_rayuela(fake_openlibrary)
     fake_openlibrary.add_book("OL2W", "Bestiario", [("OL2631008A", "Julio Cortázar")])
 
-    client.get(f"/api/books/ol/{RAYUELA}")
-    client.get("/api/books/ol/OL2W")
+    client.get(f"/api/v1/books/ol/{RAYUELA}")
+    client.get("/api/v1/books/ol/OL2W")
 
     assert _count(db, Author) == 1
 
@@ -123,29 +123,29 @@ def test_obra_fusionada_se_guarda_con_la_clave_vigente(
     _add_rayuela(fake_openlibrary)
     fake_openlibrary.add_redirect("OL1W", RAYUELA)
 
-    assert client.get("/api/books/ol/OL1W").json()["ol_key"] == RAYUELA
+    assert client.get("/api/v1/books/ol/OL1W").json()["ol_key"] == RAYUELA
 
 
 def test_importar_libro_inexistente(client: TestClient) -> None:
-    assert client.get("/api/books/ol/OL404W").status_code == 404
+    assert client.get("/api/v1/books/ol/OL404W").status_code == 404
 
 
 def test_clave_de_open_library_invalida(client: TestClient) -> None:
-    assert client.get("/api/books/ol/no-es-una-clave").status_code == 422
+    assert client.get("/api/v1/books/ol/no-es-una-clave").status_code == 422
 
 
 def test_ficha_por_id_local(client: TestClient, fake_openlibrary: FakeOpenLibrary) -> None:
     _add_rayuela(fake_openlibrary)
-    book_id = client.get(f"/api/books/ol/{RAYUELA}").json()["id"]
+    book_id = client.get(f"/api/v1/books/ol/{RAYUELA}").json()["id"]
 
-    response = client.get(f"/api/books/{book_id}")
+    response = client.get(f"/api/v1/books/{book_id}")
 
     assert response.status_code == 200
     assert response.json()["title"] == "Rayuela"
 
 
 def test_ficha_por_id_inexistente(client: TestClient) -> None:
-    response = client.get("/api/books/00000000-0000-7000-8000-000000000000")
+    response = client.get("/api/v1/books/00000000-0000-7000-8000-000000000000")
     assert response.status_code == 404
 
 
@@ -160,8 +160,8 @@ def test_job_refresca_solo_los_libros_viejos(
 ) -> None:
     _add_rayuela(fake_openlibrary)
     fake_openlibrary.add_book("OL2W", "Bestiario", [("OL2631008A", "Julio Cortázar")])
-    client.get(f"/api/books/ol/{RAYUELA}")
-    client.get("/api/books/ol/OL2W")
+    client.get(f"/api/v1/books/ol/{RAYUELA}")
+    client.get("/api/v1/books/ol/OL2W")
     # Rayuela quedó vieja; Bestiario está al día.
     db.execute(
         update(Book)
@@ -185,7 +185,7 @@ def test_job_cuenta_las_obras_que_ya_no_existen(
     openlibrary: OpenLibraryClient,
 ) -> None:
     _add_rayuela(fake_openlibrary)
-    client.get(f"/api/books/ol/{RAYUELA}")
+    client.get(f"/api/v1/books/ol/{RAYUELA}")
     del fake_openlibrary.works[RAYUELA]
 
     report = refresh_books(db, openlibrary, limit=10, older_than=timedelta(0))

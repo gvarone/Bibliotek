@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import Request, Response
 
-from app.core.config import get_settings
+from app.core.config import AUTH_PREFIX, get_settings
 
 # Páginas de documentación: cargan Swagger UI/ReDoc desde un CDN, así que no pueden llevar
 # la Content-Security-Policy estricta de la API.
@@ -34,7 +34,7 @@ async def security_headers(
     response.headers.update(BASE_HEADERS)
     if not path.startswith(DOCS_PATHS):
         response.headers["Content-Security-Policy"] = API_CSP
-    if path.startswith("/api/auth"):
+    if path.startswith(AUTH_PREFIX):
         # Tokens y datos de sesión: que ningún proxy ni el navegador los guarde en caché.
         response.headers["Cache-Control"] = "no-store"
     if get_settings().is_production:

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth.router import router as auth_router
 from app.books.openlibrary import OpenLibraryClient
 from app.books.router import router as books_router
-from app.core.config import get_settings
+from app.core.config import API_PREFIX, get_settings
 from app.core.mail import SmtpMailer
 from app.core.middleware import security_headers
 from app.users.router import router as users_router
@@ -38,7 +38,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-api = APIRouter(prefix="/api")
+api = APIRouter(prefix=API_PREFIX)
 api.include_router(auth_router)
 api.include_router(users_router)
 api.include_router(books_router)

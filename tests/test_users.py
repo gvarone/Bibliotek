@@ -9,7 +9,7 @@ from tests.helpers import register
 def test_perfil_publico_no_expone_email(client: TestClient, mailer: FakeMailer) -> None:
     register(client, mailer)
 
-    response = client.get("/api/users/GUIDO")
+    response = client.get("/api/v1/users/GUIDO")
 
     assert response.status_code == 200
     body = response.json()
@@ -18,7 +18,7 @@ def test_perfil_publico_no_expone_email(client: TestClient, mailer: FakeMailer) 
 
 
 def test_perfil_inexistente(client: TestClient) -> None:
-    assert client.get("/api/users/nadie").status_code == 404
+    assert client.get("/api/v1/users/nadie").status_code == 404
 
 
 def test_trigger_actualiza_updated_at(client: TestClient, db: Session, mailer: FakeMailer) -> None:

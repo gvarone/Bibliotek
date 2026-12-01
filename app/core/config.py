@@ -7,6 +7,11 @@ from urllib.parse import urlparse
 from pydantic import Field, PostgresDsn, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+# Prefijo de todas las rutas de la API. Si algún día hay cambios incompatibles, se publica
+# una /api/v2 que convive con esta.
+API_PREFIX = "/api/v1"
+AUTH_PREFIX = f"{API_PREFIX}/auth"
+
 # Valor de ejemplo de .env.example: nunca puede usarse en producción.
 EXAMPLE_JWT_SECRET = "cambiar-por-una-clave-larga-y-aleatoria"  # noqa: S105
 

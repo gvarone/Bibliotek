@@ -4,13 +4,14 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import AUTH_PREFIX
 from app.core.db import get_db
 from app.core.security import InvalidTokenError, decode_access_token
 from app.users import service as users_service
 from app.users.models import User
 
 # tokenUrl habilita el botón "Authorize" de /docs.
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{AUTH_PREFIX}/login")
 
 DbSession = Annotated[Session, Depends(get_db)]
 

@@ -21,7 +21,7 @@ from app.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.core import rate_limit
-from app.core.config import get_settings
+from app.core.config import AUTH_PREFIX, get_settings
 from app.core.mail import Email, Mailer, MailerDep
 from app.users import service as users_service
 from app.users.schemas import UserCreate, UserPrivate
@@ -29,7 +29,7 @@ from app.users.schemas import UserCreate, UserPrivate
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE = "refresh_token"
-REFRESH_COOKIE_PATH = "/api/auth"  # el navegador solo la manda a /api/auth/*
+REFRESH_COOKIE_PATH = AUTH_PREFIX  # el navegador solo la manda a /api/v1/auth/*
 
 REGISTER_MESSAGE = (
     "Si el email es válido, te enviamos un link para confirmar la cuenta. Revisá tu casilla."
