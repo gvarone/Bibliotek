@@ -9,11 +9,30 @@ from sqlalchemy.orm import Session
 
 from app.books.models import Author, Book, BookAuthor
 from app.books.openlibrary import OpenLibraryClient, WorkNotFoundError, cover_urls
-from app.books.schemas import AuthorRead, BookRead, BookSearchItem, BookSearchPage, CoverUrls
+from app.books.schemas import (
+    AuthorRead,
+    BookRead,
+    BookSearchItem,
+    BookSearchPage,
+    BookSummary,
+    CoverUrls,
+)
+
+
+class BookNotFoundError(Exception):
+    pass
 
 
 def get_by_id(db: Session, book_id: UUID) -> Book | None:
     return db.get(Book, book_id)
+
+
+def require(db: Session, book_id: UUID) -> Book:
+    """Devuelve el libro o lanza BookNotFoundError (para servicios que reciben un book_id)."""
+    book = db.get(Book, book_id)
+    if book is None:
+        raise BookNotFoundError
+    return book
 
 
 def get_by_ol_key(db: Session, ol_key: str) -> Book | None:
@@ -104,6 +123,17 @@ def _upsert_author(db: Session, ol_key: str, name: str) -> UUID:
 def _covers(cover_id: int | None) -> CoverUrls | None:
     urls = cover_urls(cover_id)
     return CoverUrls(**urls) if urls else None
+
+
+def to_summary(book: Book) -> BookSummary:
+    return BookSummary(
+        id=book.id,
+        ol_key=book.external_id,
+        title=book.title,
+        authors=[author.name for author in book.authors],
+        publication_year=book.publication_year,
+        cover=_covers(book.cover_id),
+    )
 
 
 def to_read(book: Book) -> BookRead:

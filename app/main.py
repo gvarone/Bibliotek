@@ -10,6 +10,8 @@ from app.books.router import router as books_router
 from app.core.config import API_PREFIX, get_settings
 from app.core.mail import SmtpMailer
 from app.core.middleware import security_headers
+from app.diary.router import router as diary_router
+from app.shelf.router import router as shelf_router
 from app.users.router import router as users_router
 
 
@@ -42,6 +44,8 @@ api = APIRouter(prefix=API_PREFIX)
 api.include_router(auth_router)
 api.include_router(users_router)
 api.include_router(books_router)
+api.include_router(shelf_router)
+api.include_router(diary_router)
 
 
 @api.get("/health", tags=["meta"])

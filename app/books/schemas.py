@@ -26,6 +26,17 @@ class BookRead(BaseModel):
     cover: CoverUrls | None
 
 
+class BookSummary(BaseModel):
+    """Datos mínimos de un libro para mostrarlo dentro de listados (estantería, diario)."""
+
+    id: UUID
+    ol_key: str | None
+    title: str
+    authors: list[str]
+    publication_year: int | None
+    cover: CoverUrls | None
+
+
 class BookSearchItem(BaseModel):
     """Resultado de búsqueda. `book_id` está si el libro ya existe en Bibliotek."""
 

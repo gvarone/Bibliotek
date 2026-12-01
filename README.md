@@ -25,8 +25,8 @@ armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para
 | ✅ | Límite de intentos en login y registro |
 | ✅ | Perfiles públicos de usuario |
 | ✅ | Búsqueda de libros en Open Library, importación bajo demanda y portadas |
-| 🔜 | Estantería: *quiero leer*, *leyendo*, *leído*, *abandonado* |
-| 🔜 | Diario de lecturas con relecturas, calificación de ½ a 5 ★ y reseñas |
+| ✅ | Estantería: *quiero leer*, *leyendo*, *leído*, *abandonado* |
+| ✅ | Diario de lecturas con relecturas, calificación de ½ a 5 ★ y reseñas |
 | 🔜 | Likes en reseñas, listas personalizadas, seguir usuarios y feed de actividad |
 
 ## 🔒 Seguridad
@@ -217,7 +217,7 @@ tests/
 - [x] Recuperar contraseña ("olvidé mi contraseña")
 - [x] Búsqueda e importación de libros desde Open Library
 - [x] Job de sincronización de libros
-- [ ] Estantería y diario de lecturas
+- [x] Estantería y diario de lecturas
 - [ ] Reseñas y likes
 - [ ] Listas
 - [ ] Seguir usuarios y feed de actividad

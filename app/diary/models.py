@@ -2,9 +2,11 @@ from datetime import date
 from uuid import UUID
 
 from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, SmallInteger, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.books.models import Book
 from app.core.db import Base, CreatedAt, UpdatedAt, UUIDPk
+from app.users.models import User
 
 
 class ReadingLog(Base):
@@ -21,6 +23,8 @@ class ReadingLog(Base):
             "finished_on IS NULL OR started_on IS NULL OR finished_on >= started_on",
             name="dates_order",
         ),
+        # Una lectura en curso (sin fecha de fin) todavía no tiene nota.
+        CheckConstraint("rating IS NULL OR finished_on IS NOT NULL", name="rating_requires_finish"),
         # El diario de un usuario se lista por fecha de fin, de la más reciente a la más vieja.
         Index("ix_reading_logs_user_finished", "user_id", "finished_on"),
     )
@@ -36,6 +40,9 @@ class ReadingLog(Base):
     contains_spoiler: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
+
+    book: Mapped[Book] = relationship()
+    user: Mapped[User] = relationship()
 
 
 class Like(Base):

@@ -2,8 +2,9 @@ from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, Enum, ForeignKey, SmallInteger, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.books.models import Book
 from app.core.db import Base, CreatedAt, UpdatedAt, UUIDPk
 
 
@@ -12,6 +13,10 @@ class ShelfStatus(StrEnum):
     READING = "READING"
     READ = "READ"
     ABANDONED = "ABANDONED"
+
+
+# Estados en los que se puede calificar (el CHECK rating_requires_read lo garantiza).
+RATEABLE_STATUSES = frozenset({ShelfStatus.READ, ShelfStatus.ABANDONED})
 
 
 class ShelfEntry(Base):
@@ -25,6 +30,10 @@ class ShelfEntry(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "book_id"),
         CheckConstraint("rating BETWEEN 1 AND 10", name="rating_range"),
+        # Solo se califica lo que se terminó o se abandonó.
+        CheckConstraint(
+            "rating IS NULL OR status IN ('READ', 'ABANDONED')", name="rating_requires_read"
+        ),
     )
 
     id: Mapped[UUIDPk]
@@ -36,3 +45,5 @@ class ShelfEntry(Base):
     rating: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[CreatedAt]
     updated_at: Mapped[UpdatedAt]
+
+    book: Mapped[Book] = relationship()
