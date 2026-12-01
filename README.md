@@ -1,3 +1,173 @@
-# Bibliotek
-Bibliotek
+# 📚 Bibliotek
 
+**Tu diario de lecturas.** Registrá los libros que leés, calificalos, escribí reseñas,
+armá listas y seguí lo que leen tus amigos. Inspirado en Letterboxd, pero para libros.
+
+> 🚧 **En desarrollo.** Hoy funciona la API de registro, login y perfiles; el resto está en el
+> [roadmap](#️-roadmap).
+
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2-D71F00?logo=sqlalchemy&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![mypy](https://img.shields.io/badge/mypy-strict-2A6DB2)
+![Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)
+
+---
+
+## ✨ Funcionalidades
+
+| | Funcionalidad |
+|---|---|
+| ✅ | Registro y login con username **o** email |
+| ✅ | Sesiones con access token + refresh token rotativo |
+| ✅ | Perfiles públicos de usuario |
+| 🔜 | Búsqueda de libros (Open Library) con caché local |
+| 🔜 | Estantería: *quiero leer*, *leyendo*, *leído*, *abandonado* |
+| 🔜 | Diario de lecturas con relecturas, calificación de ½ a 5 ★ y reseñas |
+| 🔜 | Likes en reseñas, listas personalizadas, seguir usuarios y feed de actividad |
+
+## 🧠 Decisiones técnicas
+
+- **Refresh tokens con rotación y detección de robo.** Cada refresh token se usa una sola vez
+  y se guarda hasheado (SHA-256). Si un token ya usado vuelve a aparecer, se asume que fue
+  robado y se revoca toda la sesión. Viaja en una cookie `httpOnly` + `SameSite=strict`
+  limitada a `/api/auth`; el access token (JWT, 15 min) va en el header `Authorization`.
+- **Contraseñas con Argon2id** (`pwdlib`) y comparación en tiempo constante aunque el usuario
+  no exista, para no revelar qué cuentas están registradas.
+- **Integridad en la base, no solo en el código.** Unicidad sin distinguir mayúsculas con
+  índices sobre `lower(email)` y `lower(username)`, `CHECK` para rangos y fechas, claves
+  foráneas con `ON DELETE CASCADE`.
+- **`updated_at` mantenido por un trigger** de Postgres: es correcto aunque alguien
+  modifique la base por fuera de la aplicación.
+- **UUID v7** como clave primaria: no se pueden adivinar como un autoincremental, pero se
+  ordenan por fecha de creación y no fragmentan los índices como el UUID v4.
+- **Diario fiel a Letterboxd.** La estantería guarda el estado y la nota *actual* de cada
+  libro; el diario guarda cada lectura (incluidas relecturas) con la nota y la reseña de ese
+  momento. Calificación de 1 a 10 = ½ a 5 estrellas.
+- **Migraciones con Alembic** y una suite de tests que recrea la base desde cero en cada
+  corrida, probando también el `downgrade`.
+- **Tipado estricto** (`mypy --strict` + plugin de Pydantic) y Ruff con reglas de seguridad
+  (bandit) y de fechas sin zona horaria.
+- **Código organizado por funcionalidad** (`users/`, `auth/`, `books/`…), cada una con sus
+  modelos, schemas, servicio y router. Los servicios no conocen HTTP: lanzan excepciones de
+  dominio que el router traduce a códigos de estado.
+
+## 🗄️ Modelo de datos
+
+```mermaid
+erDiagram
+    users ||--o{ shelf_entries : "tiene en su estantería"
+    users ||--o{ reading_logs : "registra"
+    users ||--o{ lists : "crea"
+    users ||--o{ likes : "da"
+    users ||--o{ follows : "sigue"
+    users ||--o{ refresh_tokens : "sesiones"
+    books ||--o{ shelf_entries : ""
+    books ||--o{ reading_logs : ""
+    books ||--o{ book_authors : ""
+    authors ||--o{ book_authors : ""
+    books ||--o{ list_books : ""
+    lists ||--o{ list_books : "contiene"
+    reading_logs ||--o{ likes : "recibe"
+
+    users {
+        uuid id PK
+        string email UK "único con lower()"
+        string username UK "único con lower()"
+        string password_hash
+        string role "USER | ADMIN"
+    }
+    books {
+        uuid id PK
+        string external_id UK "Open Library"
+        string isbn13
+        string title "índice de texto completo"
+        smallint publication_year
+    }
+    authors {
+        uuid id PK
+        string external_id UK
+        string name
+    }
+    shelf_entries {
+        uuid id PK
+        uuid user_id FK
+        uuid book_id FK
+        string status "WANT_TO_READ | READING | READ | ABANDONED"
+        smallint rating "1-10, nota actual"
+    }
+    reading_logs {
+        uuid id PK
+        uuid user_id FK
+        uuid book_id FK
+        date started_on
+        date finished_on
+        bool is_reread
+        smallint rating "1-10"
+        text review_text
+        bool contains_spoiler
+    }
+    lists {
+        uuid id PK
+        uuid user_id FK
+        string name
+        bool is_public
+    }
+```
+
+## 🚀 Correr localmente
+
+Requisitos: [Docker](https://docs.docker.com/engine/install/) y [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/gvarone/Bibliotek.git && cd Bibliotek
+
+cp .env.example .env              # y completá JWT_SECRET_KEY
+docker compose up -d              # Postgres 18 (base principal + base de tests)
+uv sync                           # crea el entorno e instala dependencias
+uv run alembic upgrade head       # aplica las migraciones
+uv run fastapi dev app/main.py    # http://localhost:8000/docs
+```
+
+En **`/docs`** está la documentación interactiva: registrate con `POST /api/auth/register`,
+tocá **Authorize** e iniciá sesión para probar los endpoints protegidos.
+
+### Comandos útiles
+
+```bash
+uv run pytest                                           # tests (usan TEST_DATABASE_URL)
+uv run ruff check . && uv run ruff format --check .     # lint y formato
+uv run mypy app tests                                   # chequeo de tipos
+uv run alembic revision --autogenerate -m "mensaje"     # nueva migración
+```
+
+### Estructura
+
+```
+app/
+├── core/        configuración, conexión a la base, seguridad
+├── auth/        login, refresh tokens, dependencia del usuario actual
+├── users/       registro y perfiles
+├── books/       libros y autores
+├── shelf/       estantería
+├── diary/       diario de lecturas, reseñas y likes
+├── lists/       listas de libros
+├── social/      seguimiento entre usuarios
+└── main.py
+alembic/         migraciones
+tests/
+```
+
+## 🗺️ Roadmap
+
+- [x] Esquema de la base y migración inicial
+- [x] Registro, login, refresh y logout
+- [ ] Búsqueda e importación de libros desde Open Library
+- [ ] Estantería y diario de lecturas
+- [ ] Reseñas y likes
+- [ ] Listas
+- [ ] Seguir usuarios y feed de actividad
+- [ ] CI con GitHub Actions
+- [ ] Frontend
+- [ ] Deploy con demo pública
